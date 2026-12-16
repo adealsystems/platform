@@ -25,6 +25,11 @@ public interface SessionRepository extends SessionResolver {
     Session createSession(SessionId sessionId, LocalDateTime createdOn, Map<String, String> config);
     Session retrieveOrCreateSession(SessionId id);
     Session updateSession(Session session);
+    default SessionUpdateResult updateSessionWithChange(Session session) {
+        return new SessionUpdateResult(updateSession(session), true);
+    }
     boolean deleteSession(SessionId id);
     Session modifySession(SessionId sessionId, Consumer<Session> modifier);
+
+    record SessionUpdateResult(Session session, boolean changed) {}
 }

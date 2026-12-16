@@ -104,6 +104,7 @@ public class InstanceEventHandlerRunnable implements Runnable {
                 }
 
                 Session session = oSession.get();
+                boolean localChange = false;
 
                 State currentState = session.getProcessingState().getState();
                 Set<String> deps = session.getStateRegistry(REG_DEPENDENCIES);
@@ -111,11 +112,13 @@ public class InstanceEventHandlerRunnable implements Runnable {
                     case READY_TO_RUN:
                         // initialize session's state
                         session.updateState(deps.isEmpty() ? State.RUNNING : State.WAITING_FOR_DEPENDENCIES);
+                        localChange = true;
                         break;
 
                     case WAITING_FOR_DEPENDENCIES:
                         if (deps.isEmpty()) {
                             session.updateState(State.RUNNING);
+                            localChange = true;
                         }
                         break;
 
@@ -126,8 +129,11 @@ public class InstanceEventHandlerRunnable implements Runnable {
                 try {
                     // Special handling for MINUTE TIMER events
                     if (event.getType() == InternalEventType.TIMER) {
+                        int updateCount = session.getSessionUpdates().getUpdates().size();
                         Map<String, LocalDateTime> timers = session.getActiveTimers();
+                        localChange |= session.getSessionUpdates().getUpdates().size() != updateCount;
                         if (!timers.isEmpty()) {
+                            localChange = true;
                             LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault())
                                 .withNano(0)
                                 .withSecond(0)
@@ -157,6 +163,7 @@ public class InstanceEventHandlerRunnable implements Runnable {
                     }
 
                     if (instanceEventHandler.isRelevant(event)) {
+                        localChange = true;
                         LOGGER.debug("Handling event {} with {} (session: {})", event, instanceId, sessionId);
                         InternalEvent returnedEvent = instanceEventHandler.handle(event, session);
                         LOGGER.debug("Session of {} after handling event {}: {}", instanceId, event, session);
@@ -169,6 +176,7 @@ public class InstanceEventHandlerRunnable implements Runnable {
                 }
 
                 if (instanceEventHandler.isTerminating(event)) {
+                    localChange = true;
                     LOGGER.debug("Finalizing session {}", session);
                     session.updateTimestamp(SessionTimestamp.TERMINATED, LocalDateTime.now(ZoneId.systemDefault()));
                     session.updateMessage(SessionProcessingState.buildTerminationMessage(session));
@@ -182,12 +190,15 @@ public class InstanceEventHandlerRunnable implements Runnable {
                     instanceEventHandler.resetTerminatingFlag(event);
                 }
 
-                LOGGER.debug("Updating session to {}.", session);
-                Session updatedSession = sessionRepository.updateSession(session);
-
-                InternalEvent changeSessionEvent = createSessionStateEvent(updatedSession);
-                LOGGER.debug("Sending change session event {} to handler for {}", event, instanceId);
-                rawEventSender.sendEvent(changeSessionEvent);
+                if (localChange) {
+                    LOGGER.debug("Updating session to {}.", session);
+                    SessionRepository.SessionUpdateResult updateResult = sessionRepository.updateSessionWithChange(session);
+                    if (updateResult.changed()) {
+                        InternalEvent changeSessionEvent = createSessionStateEvent(updateResult.session());
+                        LOGGER.debug("Sending change session event {} to handler for {}", event, instanceId);
+                        rawEventSender.sendEvent(changeSessionEvent);
+                    }
+                }
             }
             catch (Throwable th) {
                 LOGGER.error("Error occurred inside thread loop!", th);

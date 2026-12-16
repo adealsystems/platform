@@ -266,6 +266,15 @@ public class SynchronizedFileBasedSessionRepository implements SessionRepository
 
     @Override
     public Session updateSession(Session session) {
+        return updateSessionInternal(session, false).session();
+    }
+
+    @Override
+    public SessionUpdateResult updateSessionWithChange(Session session) {
+        return updateSessionInternal(session, true);
+    }
+
+    private SessionUpdateResult updateSessionInternal(Session session, boolean detectChange) {
         Objects.requireNonNull(session, "session must not be null!");
 
         SessionId sessionId = session.getId();
@@ -291,8 +300,9 @@ public class SynchronizedFileBasedSessionRepository implements SessionRepository
                 LOGGER.debug("Merged session '{}' (updateSession):\n{}", sessionId, session);
             }
 
+            boolean changed = detectChange && !session.equals(currentActiveSession);
             internalUpdateSession(session);
-            return session;
+            return new SessionUpdateResult(session, changed);
         } finally {
             lock.unlock();
             LOGGER.debug("Unlocked '{}' (updateSession)", sessionId);

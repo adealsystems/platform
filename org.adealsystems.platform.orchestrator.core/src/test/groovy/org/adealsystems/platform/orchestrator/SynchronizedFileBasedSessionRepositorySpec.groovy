@@ -266,6 +266,67 @@ class SynchronizedFileBasedSessionRepositorySpec extends Specification {
         session2_b.processingState == null
     }
 
+    def 'updateSessionWithChange compares the persisted session after merging'() {
+        given:
+        def logger = (Logger) LoggerFactory.getLogger(SynchronizedFileBasedSessionRepository)
+        logger.setLevel(Level.INFO)
+        def session = subject.createSession(sessionId)
+
+        when:
+        def unchanged = subject.updateSessionWithChange(session)
+
+        then:
+        !unchanged.changed()
+
+        when:
+        session.setStateValue('local', 'first')
+        def changed = subject.updateSessionWithChange(session)
+
+        then:
+        changed.changed()
+        changed.session().getStateValue('local').orElse(null) == 'first'
+
+        when:
+        session.setProcessingState(new SessionProcessingState(null))
+        subject.updateSession(session)
+        session.updateState(State.RUNNING)
+        def processingChanged = subject.updateSessionWithChange(session)
+
+        then:
+        processingChanged.changed()
+        processingChanged.session().processingState.state == State.RUNNING
+
+        when:
+        def staleWithoutChanges = subject.retrieveSession(sessionId).get()
+        def concurrentChange = subject.retrieveSession(sessionId).get()
+        concurrentChange.setStateValue('concurrent', 'value')
+        subject.updateSession(concurrentChange)
+        def mergedWithoutChanges = subject.updateSessionWithChange(staleWithoutChanges)
+
+        then:
+        mergedWithoutChanges.session().state == concurrentChange.state
+        mergedWithoutChanges.changed()
+        mergedWithoutChanges.session().processingState.lastUpdated != concurrentChange.processingState.lastUpdated
+        mergedWithoutChanges.session().getStateValue('concurrent').orElse(null) == 'value'
+
+        when:
+        def stale = subject.retrieveSession(sessionId).get()
+        def current = subject.retrieveSession(sessionId).get()
+        current.setStateValue('another', 'value')
+        subject.updateSession(current)
+        stale.setStateValue('local', 'second')
+        def merged = subject.updateSessionWithChange(stale)
+
+        then:
+        merged.changed()
+        merged.session().getStateValue('concurrent').orElse(null) == 'value'
+        merged.session().getStateValue('another').orElse(null) == 'value'
+        merged.session().getStateValue('local').orElse(null) == 'second'
+
+        cleanup:
+        logger.setLevel(Level.DEBUG)
+    }
+
     /*
 - stored: 	Session{instanceId=0088-arms-package-optimization-schedule, id=01KABBQRX5T0RR3ABY0WFKQDA1, creationTimestamp=2025-11-18T12:31:27.274351003, instanceConfiguration={}, state={update-history=[raw-event-handler] 12:31:27.338: org.adealsystems.platform.orchestrator.InternalEventHandlerRunnable.startSession(InternalEventHandlerRunnable.java:884), [event-handler-0088-arms-package-optimization-schedule] 12:31:27.368: org.adealsystems.platform.orchestrator.InstanceEventHandlerRunnable.run(InstanceEventHandlerRunnable.java:148), __session_category=phase-1, __run_id=2025-11-18}, processingState=SessionProcessingState{runSpec=Run{type=ACTIVE, id='2025-11-18'}, configuration=null, state=RUNNING, message=null, 					steps=[], 																																									started=2025-11-18T12:31:27.299368488, terminated=null, lastUpdated=2025-11-18T12:31:27.368152591, progressMaxValue=4, progressCurrentStep=0, progressFailedSteps=0, flags={ERROR_OCCURRED=false, SESSION_FINISHED=false, SESSION_CANCELLED=false}, stateAttributes={}}}
 - modified: Session{instanceId=0088-arms-package-optimization-schedule, id=01KABBQRX5T0RR3ABY0WFKQDA1, creationTimestamp=2025-11-18T12:31:27.274351003, instanceConfiguration={}, state={update-history=[raw-event-handler] 12:31:27.338: org.adealsystems.platform.orchestrator.InternalEventHandlerRunnable.startSession(InternalEventHandlerRunnable.java:884), [event-handler-0088-arms-package-optimization-schedule] 12:31:27.368: org.adealsystems.platform.orchestrator.InstanceEventHandlerRunnable.run(InstanceEventHandlerRunnable.java:148), __session_category=phase-1, __run_id=2025-11-18}, processingState=SessionProcessingState{runSpec=Run{type=ACTIVE, id='2025-11-18'}, configuration=null, state=RUNNING, message=Waiting for collector, 	steps=[FileProcessingStep{zone=INCOMING, metaName='arms_package_optimization_schedule'}], 																					started=2025-11-18T12:31:27.299368488, terminated=null, lastUpdated=2025-11-18T12:31:27.412461352, progressMaxValue=4, progressCurrentStep=1, progressFailedSteps=0, flags={ERROR_OCCURRED=false, SESSION_FINISHED=false, SESSION_CANCELLED=false}, stateAttributes={update-history=[raw-event-handler] 12:31:27.338: org.adealsystems.platform.orchestrator.InternalEventHandlerRunnable.startSession(InternalEventHandlerRunnable.java:884), [event-handler-0088-arms-package-optimization-schedule] 12:31:27.368: org.adealsystems.platform.orchestrator.InstanceEventHandlerRunnable.run(InstanceEventHandlerRunnable.java:148), __session_category=phase-1, __run_id=2025-11-18}}}
