@@ -24,6 +24,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
     property = "type")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = SessionAddStepOperation.class, name = "add-step"),
+    @JsonSubTypes.Type(value = SessionExtendRegistryOperation.class, name = "extend-registry"),
     @JsonSubTypes.Type(value = SessionSetProgressMaxValueOperation.class, name = "set-progress-max-value"),
     @JsonSubTypes.Type(value = SessionUpdateFailedProgressOperation.class, name = "update-failed-progress"),
     @JsonSubTypes.Type(value = SessionUpdateMessageOperation.class, name = "update-message"),

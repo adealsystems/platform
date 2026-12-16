@@ -20,6 +20,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import org.adealsystems.platform.orchestrator.session.SessionExtendRegistryOperation
 import org.adealsystems.platform.orchestrator.status.FileProcessingStep
 import org.adealsystems.platform.orchestrator.status.SessionProcessingState
 import org.adealsystems.platform.orchestrator.status.State
@@ -302,6 +303,55 @@ class SynchronizedFileBasedSessionRepositorySpec extends Specification {
 
         then:
         merged == session2
+    }
+
+    def 'extending a registry records one operation and survives repository serialization'() {
+        given:
+        def session = subject.createSession(sessionId)
+        session.setStateRegistry('jobs', ['first'] as Set, ['second'] as Set)
+        def updatesBefore = session.sessionUpdates.updates.size()
+
+        when:
+        session.extendStateRegistry('jobs', 'second')
+
+        then:
+        session.getStateRegistry('jobs') == ['first', 'second'] as Set
+        session.getExpectedStateRegistry('jobs').empty
+        session.sessionUpdates.updates.size() == updatesBefore + 1
+        session.sessionUpdates.updates.last() instanceof SessionExtendRegistryOperation
+
+        when:
+        session.extendStateRegistry('jobs', 'second')
+
+        then:
+        session.sessionUpdates.updates.size() == updatesBefore + 1
+
+        when:
+        subject.updateSession(session)
+        def restored = subject.retrieveSession(sessionId).get()
+
+        then:
+        restored.sessionUpdates.updates.any {
+            it instanceof SessionExtendRegistryOperation && it.key == 'jobs' && it.value == 'second'
+        }
+    }
+
+    def 'merging registry extensions retains both additions and expected value removals'() {
+        given:
+        def base = new Session(instanceId, sessionId)
+        base.setStateRegistry('jobs', [] as Set, ['first', 'second'] as Set)
+        def first = Session.copyOf(base)
+        def second = Session.copyOf(base)
+        first.extendStateRegistry('jobs', 'first')
+        second.extendStateRegistry('jobs', 'second')
+
+        when:
+        def merged = subject.internalMergeActiveSession(first, second)
+
+        then:
+        merged.getStateRegistry('jobs') == ['first', 'second'] as Set
+        merged.getExpectedStateRegistry('jobs').empty
+        merged.sessionUpdates.updates.count { it instanceof SessionExtendRegistryOperation } == 2
     }
 
     def 'findCaller works'() {

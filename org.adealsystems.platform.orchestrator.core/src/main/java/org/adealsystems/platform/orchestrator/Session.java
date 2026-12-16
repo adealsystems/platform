@@ -19,6 +19,7 @@ package org.adealsystems.platform.orchestrator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.adealsystems.platform.orchestrator.session.SessionAddStepOperation;
+import org.adealsystems.platform.orchestrator.session.SessionExtendRegistryOperation;
 import org.adealsystems.platform.orchestrator.session.SessionSetProgressMaxValueOperation;
 import org.adealsystems.platform.orchestrator.session.SessionTimestamp;
 import org.adealsystems.platform.orchestrator.session.SessionUpdateFailedProgressOperation;
@@ -509,6 +510,10 @@ public final class Session implements Serializable {
             return;
         }
 
+        setStateValue(key, serializeStateRegistry(registry));
+    }
+
+    private String serializeStateRegistry(Set<String> registry) {
         StringBuilder builder = new StringBuilder();
         for (String entry : registry) {
             if (!builder.isEmpty()) {
@@ -516,7 +521,7 @@ public final class Session implements Serializable {
             }
             builder.append(entry);
         }
-        setStateValue(key, builder.toString());
+        return builder.toString();
     }
 
     public void setExpectedStateRegistry(String key, Set<String> expectedValues) {
@@ -526,13 +531,23 @@ public final class Session implements Serializable {
     public Set<String> extendStateRegistry(String key, String value) {
         Set<String> registry = getStateRegistry(key);
         registry.add(value);
-        setStateRegistry(key, registry);
+        if (state == null) {
+            state = new HashMap<>();
+        }
+        String registryValue = serializeStateRegistry(registry);
+        boolean changed = !Objects.equals(state.put(key, registryValue), registryValue);
 
         String requiredValuesKey = REGISTRY_PREFIX_EXPECTED_VALUES_OF + key;
         if (state.containsKey(requiredValuesKey)) {
             Set<String> expectedValues = getStateRegistry(requiredValuesKey);
             expectedValues.remove(value);
-            setStateRegistry(requiredValuesKey, expectedValues);
+            String expectedValue = serializeStateRegistry(expectedValues);
+            changed |= !Objects.equals(state.put(requiredValuesKey, expectedValue), expectedValue);
+        }
+
+        if (changed) {
+            sessionUpdates.addUpdate(new SessionExtendRegistryOperation(key, value));
+            setLastUpdatedTimestamp();
         }
 
         return registry;
