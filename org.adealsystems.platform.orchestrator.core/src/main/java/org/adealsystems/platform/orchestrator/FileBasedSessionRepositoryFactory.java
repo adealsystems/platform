@@ -23,6 +23,7 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -32,6 +33,7 @@ public class FileBasedSessionRepositoryFactory implements SessionRepositoryFacto
 
     private final ReentrantLock lock = new ReentrantLock();
     private final ConcurrentMap<InstanceId, SessionRepository> cache = new ConcurrentHashMap<>();
+    private final SessionTimerRegistry sessionTimerRegistry = new SessionTimerRegistry();
 
     private final File baseDirectory;
 
@@ -67,6 +69,11 @@ public class FileBasedSessionRepositoryFactory implements SessionRepositoryFacto
     }
 
     @Override
+    public Optional<SessionTimerRegistry> getSessionTimerRegistry() {
+        return Optional.of(sessionTimerRegistry);
+    }
+
+    @Override
     public SessionRepository retrieveSessionRepository(InstanceId instanceId) {
         Objects.requireNonNull(instanceId, "instanceId must not be null!");
 
@@ -95,6 +102,6 @@ public class FileBasedSessionRepositoryFactory implements SessionRepositoryFacto
             LOGGER.info("Created new base directory '{}'", instanceDirectory);
         }
 
-        return new SynchronizedFileBasedSessionRepository(id, instanceDirectory);
+        return new SynchronizedFileBasedSessionRepository(id, instanceDirectory, sessionTimerRegistry);
     }
 }

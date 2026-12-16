@@ -76,10 +76,20 @@ public class SynchronizedFileBasedSessionRepository implements SessionRepository
     private final ConcurrentMap<String, ReentrantLock> lockMap = new ConcurrentHashMap<>();
     private final InstanceId instanceId;
     private final File baseDirectory;
+    private final SessionTimerRegistry sessionTimerRegistry;
 
     public SynchronizedFileBasedSessionRepository(InstanceId instanceId, File baseDirectory) {
+        this(instanceId, baseDirectory, new SessionTimerRegistry());
+    }
+
+    public SynchronizedFileBasedSessionRepository(
+        InstanceId instanceId,
+        File baseDirectory,
+        SessionTimerRegistry sessionTimerRegistry
+    ) {
         Objects.requireNonNull(instanceId, "instanceId must not be null!");
         Objects.requireNonNull(baseDirectory, "baseDirectory must not be null!");
+        this.sessionTimerRegistry = Objects.requireNonNull(sessionTimerRegistry, "sessionTimerRegistry must not be null!");
 
         if (!baseDirectory.exists()) {
             throw new IllegalArgumentException("Missing mandatory baseDirectory: '" + baseDirectory + "'!");
@@ -334,7 +344,14 @@ public class SynchronizedFileBasedSessionRepository implements SessionRepository
             throw new IllegalArgumentException("Session '" + id + "' does not exist!");
         }
 
+        boolean hasTimers = session.hasTimers();
+        if (hasTimers) {
+            sessionTimerRegistry.register(id);
+        }
         writeSession(sessionFile, session);
+        if (!hasTimers) {
+            sessionTimerRegistry.unregister(id);
+        }
     }
 
     @Override
@@ -349,7 +366,11 @@ public class SynchronizedFileBasedSessionRepository implements SessionRepository
         lock.lock();
         LOGGER.debug("Locked '{}' (deleteSession)", sessionId);
         try {
-            return sessionFile.delete();
+            boolean deleted = sessionFile.delete();
+            if (deleted) {
+                sessionTimerRegistry.unregister(sessionId);
+            }
+            return deleted;
         } finally {
             lock.unlock();
             LOGGER.debug("Unlocked '{}' (deleteSession)", sessionId);

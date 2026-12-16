@@ -236,6 +236,57 @@ class InternalEventHandlerRunnableSpec extends Specification {
         'gaps'  | 'fue_s27'  | ['FUE']
     }
 
+    @Unroll
+    def 'minute tick reaches timed sessions and handlers with fixed timer interest: #fixedTimer'() {
+        given:
+        def instanceId = new InstanceId('0060-hotel-recommendations')
+        def staticId = new SessionId('STATIC')
+        def timedId = new SessionId('TIMED')
+        def plainId = new SessionId('PLAIN')
+        def sessions = [(staticId): runningSession(instanceId, staticId),
+                        (timedId): runningSession(instanceId, timedId),
+                        (plainId): runningSession(instanceId, plainId)]
+        sessions[timedId].setStateValue('__dynamic_content', 'timed')
+        sessions[timedId].addTimer('gaps', LocalDateTime.now().plusMinutes(10))
+        sessions[plainId].setStateValue('__dynamic_content', 'plain')
+        def active = new InMemoryActiveSessionIdRepository([
+            (instanceId): staticId,
+            (new InstanceId(instanceId.id + '-timed')): timedId,
+            (new InstanceId(instanceId.id + '-plain')): plainId
+        ], [])
+        def repository = new InMemorySessionRepository(instanceId, sessions)
+        def registry = new SessionTimerRegistry()
+        List<InternalEvent> history = []
+        List<InternalEvent> queued = []
+        InternalEventClassifier classifier = Stub() {
+            isRelevant(_ as InternalEvent) >> fixedTimer
+            isValid(_ as InternalEvent) >> true
+            getCurrentRun() >> Optional.empty()
+            determineDynamicContent(_ as InternalEvent) >> Optional.empty()
+            isSessionStartEvent(_ as InternalEvent) >> false
+            isSessionStopEvent(_ as InternalEvent, _ as Session) >> false
+        }
+        def event = new InternalEvent()
+        event.type = InternalEventType.TIMER
+        event.id = '10:15'
+        event.timestamp = LocalDateTime.of(2026, 6, 17, 10, 15)
+        def runnable = createRunnable(classifier, event, instanceId, active, repository, history, queued, registry)
+
+        when:
+        runnable.initializeSessionTimerRegistry()
+        runnable.run()
+
+        then:
+        registry.mayHaveTimers(timedId)
+        !registry.mayHaveTimers(plainId)
+        queued*.sessionId.toSet() == expected.collect { new SessionId(it) }.toSet()
+
+        where:
+        fixedTimer | expected
+        false      | ['TIMED']
+        true       | ['STATIC', 'TIMED', 'PLAIN']
+    }
+
     private InternalEventHandlerRunnable createRunnable(
         InternalEventClassifier classifier,
         InternalEvent triggerEvent,
@@ -243,7 +294,8 @@ class InternalEventHandlerRunnableSpec extends Specification {
         InMemoryActiveSessionIdRepository activeSessionIdRepository,
         InMemorySessionRepository sessionRepository,
         List<InternalEvent> historyEvents,
-        List<InternalEvent> queuedInstanceEvents
+        List<InternalEvent> queuedInstanceEvents,
+        SessionTimerRegistry timerRegistry = null
     ) {
         return new InternalEventHandlerRunnable(
             Stub(InstanceRepository) {
@@ -252,6 +304,7 @@ class InternalEventHandlerRunnableSpec extends Specification {
             },
             Stub(SessionRepositoryFactory) {
                 retrieveSessionRepository(_ as InstanceId) >> sessionRepository
+                getSessionTimerRegistry() >> Optional.ofNullable(timerRegistry)
             },
             activeSessionIdRepository,
             new ListEventHistory(historyEvents),

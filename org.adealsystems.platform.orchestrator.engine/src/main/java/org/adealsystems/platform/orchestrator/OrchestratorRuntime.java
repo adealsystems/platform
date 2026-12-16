@@ -212,6 +212,8 @@ public class OrchestratorRuntime {
 
             starting.set(true);
 
+            internalEventHandlerRunnable.initializeSessionTimerRegistry();
+
             Collection<InstanceId> instanceIds = instanceRepository.retrieveInstanceIds();
             for (InstanceId instanceId : instanceIds) {
                 Optional<InstanceEventHandler> oEventHandler = instanceEventHandlerResolver.resolveHandler(instanceId);

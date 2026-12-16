@@ -327,6 +327,54 @@ class SynchronizedFileBasedSessionRepositorySpec extends Specification {
         logger.setLevel(Level.DEBUG)
     }
 
+    def 'session writes keep the timer registry in sync'() {
+        given:
+        def registry = new SessionTimerRegistry()
+        def repository = new SynchronizedFileBasedSessionRepository(instanceId, baseDirectory, registry)
+        def session = repository.createSession(sessionId)
+        registry.finishInitialization()
+
+        expect:
+        !registry.mayHaveTimers(sessionId)
+
+        when:
+        session.addTimer('gaps', LocalDateTime.now().plusMinutes(10))
+        repository.updateSession(session)
+
+        then:
+        registry.mayHaveTimers(sessionId)
+
+        when:
+        repository.modifySession(sessionId, { it.removeTimer('gaps') })
+
+        then:
+        !registry.mayHaveTimers(sessionId)
+
+        when:
+        repository.modifySession(sessionId, { it.addTimer('retry', LocalDateTime.now().plusMinutes(10)) })
+
+        then:
+        registry.mayHaveTimers(sessionId)
+
+        when:
+        def stale = repository.retrieveSession(sessionId).get()
+        def concurrent = repository.retrieveSession(sessionId).get()
+        concurrent.removeTimer('retry')
+        repository.updateSession(concurrent)
+        stale.setStateValue('unrelated', 'value')
+        repository.updateSession(stale)
+
+        then:
+        !registry.mayHaveTimers(sessionId)
+
+        when:
+        repository.modifySession(sessionId, { it.addTimer('retry', LocalDateTime.now().plusMinutes(10)) })
+        repository.deleteSession(sessionId)
+
+        then:
+        !registry.mayHaveTimers(sessionId)
+    }
+
     /*
 - stored: 	Session{instanceId=0088-arms-package-optimization-schedule, id=01KABBQRX5T0RR3ABY0WFKQDA1, creationTimestamp=2025-11-18T12:31:27.274351003, instanceConfiguration={}, state={update-history=[raw-event-handler] 12:31:27.338: org.adealsystems.platform.orchestrator.InternalEventHandlerRunnable.startSession(InternalEventHandlerRunnable.java:884), [event-handler-0088-arms-package-optimization-schedule] 12:31:27.368: org.adealsystems.platform.orchestrator.InstanceEventHandlerRunnable.run(InstanceEventHandlerRunnable.java:148), __session_category=phase-1, __run_id=2025-11-18}, processingState=SessionProcessingState{runSpec=Run{type=ACTIVE, id='2025-11-18'}, configuration=null, state=RUNNING, message=null, 					steps=[], 																																									started=2025-11-18T12:31:27.299368488, terminated=null, lastUpdated=2025-11-18T12:31:27.368152591, progressMaxValue=4, progressCurrentStep=0, progressFailedSteps=0, flags={ERROR_OCCURRED=false, SESSION_FINISHED=false, SESSION_CANCELLED=false}, stateAttributes={}}}
 - modified: Session{instanceId=0088-arms-package-optimization-schedule, id=01KABBQRX5T0RR3ABY0WFKQDA1, creationTimestamp=2025-11-18T12:31:27.274351003, instanceConfiguration={}, state={update-history=[raw-event-handler] 12:31:27.338: org.adealsystems.platform.orchestrator.InternalEventHandlerRunnable.startSession(InternalEventHandlerRunnable.java:884), [event-handler-0088-arms-package-optimization-schedule] 12:31:27.368: org.adealsystems.platform.orchestrator.InstanceEventHandlerRunnable.run(InstanceEventHandlerRunnable.java:148), __session_category=phase-1, __run_id=2025-11-18}, processingState=SessionProcessingState{runSpec=Run{type=ACTIVE, id='2025-11-18'}, configuration=null, state=RUNNING, message=Waiting for collector, 	steps=[FileProcessingStep{zone=INCOMING, metaName='arms_package_optimization_schedule'}], 																					started=2025-11-18T12:31:27.299368488, terminated=null, lastUpdated=2025-11-18T12:31:27.412461352, progressMaxValue=4, progressCurrentStep=1, progressFailedSteps=0, flags={ERROR_OCCURRED=false, SESSION_FINISHED=false, SESSION_CANCELLED=false}, stateAttributes={update-history=[raw-event-handler] 12:31:27.338: org.adealsystems.platform.orchestrator.InternalEventHandlerRunnable.startSession(InternalEventHandlerRunnable.java:884), [event-handler-0088-arms-package-optimization-schedule] 12:31:27.368: org.adealsystems.platform.orchestrator.InstanceEventHandlerRunnable.run(InstanceEventHandlerRunnable.java:148), __session_category=phase-1, __run_id=2025-11-18}}}

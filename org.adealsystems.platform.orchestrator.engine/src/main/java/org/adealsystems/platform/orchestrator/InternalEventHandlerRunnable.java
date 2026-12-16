@@ -32,6 +32,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -102,6 +103,7 @@ public class InternalEventHandlerRunnable implements Runnable {
 
     private final InstanceRepository instanceRepository;
     private final SessionRepositoryFactory sessionRepositoryFactory;
+    private final Optional<SessionTimerRegistry> sessionTimerRegistry;
     private final ActiveSessionIdRepository activeSessionIdRepository;
     private final EventHistory eventHistory;
     private final OrphanEventSource orphanEventSource;
@@ -138,6 +140,7 @@ public class InternalEventHandlerRunnable implements Runnable {
             sessionRepositoryFactory,
             "sessionRepositoryFactory must not be null!"
         );
+        this.sessionTimerRegistry = sessionRepositoryFactory.getSessionTimerRegistry();
         this.activeSessionIdRepository = Objects.requireNonNull(
             activeSessionIdRepository,
             "activeSessionIdRepository must not be null!"
@@ -394,7 +397,9 @@ public class InternalEventHandlerRunnable implements Runnable {
             }
 
             activeSessionsInfo.add(instanceId.getId());
-            activeSessionIdRepository.deleteActiveSessionId(instanceId);
+            if (activeSessionIdRepository.deleteActiveSessionId(instanceId)) {
+                sessionTimerRegistry.ifPresent(registry -> registry.unregister(sessionId));
+            }
         }
 
         return activeSessionsInfo;
@@ -466,6 +471,46 @@ public class InternalEventHandlerRunnable implements Runnable {
         return event.getType() == InternalEventType.TIMER;
     }
 
+    public void initializeSessionTimerRegistry() {
+        if (sessionTimerRegistry.isEmpty()) {
+            return;
+        }
+
+        SessionTimerRegistry registry = sessionTimerRegistry.get();
+        Collection<InstanceId> activeInstances = activeSessionIdRepository.listAllActiveInstances();
+        Set<InstanceId> instanceIds = eventClassifierMappingResolver.resolveMapping().keySet();
+        for (InstanceId activeInstance : activeInstances) {
+            InstanceId instanceId = instanceIds.stream()
+                .filter(id -> activeInstance.equals(id) || activeInstance.getId().startsWith(id.getId() + '-'))
+                .max(Comparator.comparingInt(id -> id.getId().length()))
+                .orElse(null);
+            if (instanceId == null) {
+                continue;
+            }
+
+            Optional<SessionId> sessionId = activeSessionIdRepository.retrieveActiveSessionId(activeInstance);
+            if (sessionId.isEmpty()) {
+                continue;
+            }
+            try {
+                SessionRepository repository = sessionRepositoryFactory.retrieveSessionRepository(instanceId);
+                Optional<Session> session = repository.retrieveSession(sessionId.get());
+                if (session.isEmpty() || session.get().hasTimers()) {
+                    registry.register(sessionId.get());
+                }
+            } catch (RuntimeException ex) {
+                LOGGER.warn("Unable to check timers of active session {}! Routing its ticks.", sessionId.get(), ex);
+                registry.register(sessionId.get());
+            }
+        }
+
+        registry.finishInitialization();
+    }
+
+    private boolean mayHaveSessionTimer(SessionId sessionId) {
+        return sessionTimerRegistry.map(registry -> registry.mayHaveTimers(sessionId)).orElse(true);
+    }
+
     private List<InternalEvent> handleEvent(InternalEvent event) {
         LOGGER.debug("Handling event: {}", event);
 
@@ -476,6 +521,7 @@ public class InternalEventHandlerRunnable implements Runnable {
         Collection<InstanceId> activeTimerInstances = isMinuteTimerEvent(event)
             ? activeSessionIdRepository.listAllActiveInstances()
             : Collections.emptyList();
+
         Map<InstanceId, InternalEventClassifier> eventClassifierMapping = eventClassifierMappingResolver.resolveMapping();
         for (Map.Entry<InstanceId, InternalEventClassifier> entry : eventClassifierMapping.entrySet()) {
             InternalEventClassifier eventClassifier = entry.getValue();
@@ -526,7 +572,7 @@ public class InternalEventHandlerRunnable implements Runnable {
             }
 
             if (isMinuteTimerEvent(clonedEvent)) {
-                registerDynamicMinuteTimerEvents(clonedEvent, entry.getKey(), activeTimerInstances);
+                registerDynamicMinuteTimerEvents(clonedEvent, entry.getKey(), activeTimerInstances, relevantForClassifier);
             }
 
             // Outdated events check (run specific)
@@ -574,6 +620,11 @@ public class InternalEventHandlerRunnable implements Runnable {
             // Special handling for CANCEL events
             // check if session is active, then put the event to the instance queue, otherwise ignore it
             Optional<SessionId> oSessionId = activeSessionIdRepository.retrieveActiveSessionId(finalInstanceId);
+            if (isMinuteTimerEvent(clonedEvent)
+                && !relevantForClassifier
+                && (oSessionId.isEmpty() || !mayHaveSessionTimer(oSessionId.get()))) {
+                continue;
+            }
             if (clonedEvent.getType() == InternalEventType.CANCEL && oSessionId.isEmpty()) {
                 LOGGER.debug(
                     "Ignoring CANCEL event {} for a not active instance {} to avoid it in the orphan queue.",
@@ -728,7 +779,8 @@ public class InternalEventHandlerRunnable implements Runnable {
     private void registerDynamicMinuteTimerEvents(
         InternalEvent event,
         InstanceId instanceId,
-        Collection<InstanceId> activeInstances
+        Collection<InstanceId> activeInstances,
+        boolean relevantForClassifier
     ) {
         if (activeInstances == null || activeInstances.isEmpty()) {
             return;
@@ -742,8 +794,13 @@ public class InternalEventHandlerRunnable implements Runnable {
                 continue;
             }
 
-            Optional<Session> oSession = activeSessionIdRepository.retrieveActiveSessionId(activeInstance)
-                .flatMap(repository::retrieveSession);
+            Optional<SessionId> sessionId = activeSessionIdRepository.retrieveActiveSessionId(activeInstance);
+            if (sessionId.isEmpty()
+                || (!relevantForClassifier && !mayHaveSessionTimer(sessionId.get()))) {
+                continue;
+            }
+
+            Optional<Session> oSession = repository.retrieveSession(sessionId.get());
             if (oSession.isEmpty()) {
                 continue;
             }
@@ -1055,6 +1112,8 @@ public class InternalEventHandlerRunnable implements Runnable {
 
         if (!activeSessionIdRepository.deleteActiveSessionId(dynamicId)) {
             LOGGER.error("Unable to delete active session for instance {}!", dynamicId);
+        } else {
+            sessionTimerRegistry.ifPresent(registry -> registry.unregister(sessionId));
         }
 
         return Optional.of(stopSessionEvent);

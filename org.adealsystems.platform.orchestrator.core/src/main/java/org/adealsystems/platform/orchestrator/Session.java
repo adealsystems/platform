@@ -600,6 +600,11 @@ public final class Session implements Serializable {
     }
 
     @JsonIgnore
+    public boolean hasTimers() {
+        return state != null && state.keySet().stream().anyMatch(key -> key.startsWith(TIMER_PREFIX));
+    }
+
+    @JsonIgnore
     public Map<String, LocalDateTime> getActiveTimers() {
         Map<String, LocalDateTime> timers = new HashMap<>();
 

@@ -16,6 +16,12 @@
 
 package org.adealsystems.platform.orchestrator;
 
+import java.util.Optional;
+
 public interface SessionRepositoryFactory {
     SessionRepository retrieveSessionRepository(InstanceId instanceId);
+
+    default Optional<SessionTimerRegistry> getSessionTimerRegistry() {
+        return Optional.empty();
+    }
 }
