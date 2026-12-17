@@ -20,14 +20,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class FileBasedSessionResolverFactory implements SessionResolverFactory, ReentrantLockAware {
+public class FileBasedSessionResolverFactory implements SessionResolverFactory, LockAware {
     private static final Logger LOGGER = LoggerFactory.getLogger(FileBasedSessionResolverFactory.class);
 
     private final ReentrantLock lock = new ReentrantLock();
@@ -47,10 +46,11 @@ public class FileBasedSessionResolverFactory implements SessionResolverFactory, 
     }
 
     @Override
-    public Map<String, ReentrantLock> getLocks() {
-        Map<String, ReentrantLock> result = new HashMap<>();
-        result.put("factory-lock", lock);
-        return result;
+    public List<String> getActiveLockNames() {
+        if (!lock.isLocked()) {
+            return List.of();
+        }
+        return List.of("factory-lock");
     }
 
     @Override

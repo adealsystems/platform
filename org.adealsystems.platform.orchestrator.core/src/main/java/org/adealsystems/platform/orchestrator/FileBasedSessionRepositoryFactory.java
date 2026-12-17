@@ -20,15 +20,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class FileBasedSessionRepositoryFactory implements SessionRepositoryFactory, ReentrantLockAware {
+public class FileBasedSessionRepositoryFactory implements SessionRepositoryFactory, LockAware {
     private static final Logger LOGGER = LoggerFactory.getLogger(FileBasedSessionRepositoryFactory.class);
 
     private final ReentrantLock lock = new ReentrantLock();
@@ -49,18 +49,17 @@ public class FileBasedSessionRepositoryFactory implements SessionRepositoryFacto
     }
 
     @Override
-    public Map<String, ReentrantLock> getLocks() {
-        Map<String, ReentrantLock> result = new HashMap<>();
-        result.put("factory-lock", lock);
-
+    public List<String> getActiveLockNames() {
+        List<String> result = new ArrayList<>();
+        if (lock.isLocked()) {
+            result.add("factory-lock");
+        }
         cache.forEach((instanceId, sessionRepository) -> {
             String id = instanceId.getId();
-            Map<String, ReentrantLock> locks = ((ReentrantLockAware) sessionRepository).getLocks();
-            if (locks != null && !locks.isEmpty()) {
-                for (Map.Entry<String, ReentrantLock> entry : locks.entrySet()) {
-                    String key = entry.getKey();
-                    ReentrantLock lock = entry.getValue();
-                    result.put(id + ':' + key, lock);
+            List<String> locks = ((LockAware) sessionRepository).getActiveLockNames();
+            if (locks != null) {
+                for (String lockName : locks) {
+                    result.add(id + ':' + lockName);
                 }
             }
         });

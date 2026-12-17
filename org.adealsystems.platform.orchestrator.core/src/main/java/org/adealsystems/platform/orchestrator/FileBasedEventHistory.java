@@ -49,7 +49,7 @@ import static java.nio.file.StandardOpenOption.CREATE;
 import static org.adealsystems.platform.orchestrator.InternalEvent.ATTR_RUN_ID;
 import static org.adealsystems.platform.orchestrator.InternalEvent.normalizeDynamicContent;
 
-public class FileBasedEventHistory implements EventHistory, OrphanEventSource, ReentrantLockAware {
+public class FileBasedEventHistory implements EventHistory, OrphanEventSource, LockAware {
     private static final Logger LOGGER = LoggerFactory.getLogger(FileBasedEventHistory.class);
 
     public static final String RAW_FILE_NAME = "_raw";
@@ -91,8 +91,11 @@ public class FileBasedEventHistory implements EventHistory, OrphanEventSource, R
     }
 
     @Override
-    public Map<String, ReentrantLock> getLocks() {
-        return Map.of("lock", lock);
+    public List<String> getActiveLockNames() {
+        if (!lock.isLocked()) {
+            return List.of();
+        }
+        return List.of("lock");
     }
 
     @Override

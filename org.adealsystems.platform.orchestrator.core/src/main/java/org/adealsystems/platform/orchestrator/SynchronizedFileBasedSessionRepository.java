@@ -52,7 +52,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-public class SynchronizedFileBasedSessionRepository implements SessionRepository, ReentrantLockAware {
+public class SynchronizedFileBasedSessionRepository implements SessionRepository, LockAware {
     private static final Logger LOGGER = LoggerFactory.getLogger(SynchronizedFileBasedSessionRepository.class);
 
     private static final DateTimeFormatter DATE_FORMATTER
@@ -103,8 +103,14 @@ public class SynchronizedFileBasedSessionRepository implements SessionRepository
     }
 
     @Override
-    public Map<String, ReentrantLock> getLocks() {
-        return lockMap;
+    public List<String> getActiveLockNames() {
+        List<String> result = new ArrayList<>();
+        for (Map.Entry<String, ReentrantLock> current : lockMap.entrySet()) {
+            if (current.getValue().isLocked()) {
+                result.add(current.getKey());
+            }
+        }
+        return result;
     }
 
     @Override
