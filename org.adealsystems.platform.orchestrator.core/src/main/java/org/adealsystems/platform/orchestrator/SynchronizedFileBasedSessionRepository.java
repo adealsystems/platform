@@ -449,14 +449,15 @@ public class SynchronizedFileBasedSessionRepository implements SessionRepository
         List<SessionUpdateOperation> baseUpdateOperations = baseUpdates.getUpdates();
         List<SessionUpdateOperation> newUpdateOperations = newUpdates.getUpdates();
 
+        Set<SessionUpdateOperation> existingOperations = new HashSet<>(result);
         Set<SessionUpdateOperation> mergedOperations = new HashSet<>();
         for (SessionUpdateOperation op : baseUpdateOperations) {
-            if (!result.contains(op)) {
+            if (!existingOperations.contains(op)) {
                 mergedOperations.add(op);
             }
         }
         for (SessionUpdateOperation op : newUpdateOperations) {
-            if (!result.contains(op)) {
+            if (!existingOperations.contains(op)) {
                 mergedOperations.add(op);
             }
         }
