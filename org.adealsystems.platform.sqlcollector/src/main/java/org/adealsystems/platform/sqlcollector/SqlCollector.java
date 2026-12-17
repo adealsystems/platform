@@ -34,9 +34,12 @@ import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -51,8 +54,9 @@ public class SqlCollector<Q, R> {
 
     private final ThreadLocal<SqlClientBundle> clientBundleThreadLocal = new ThreadLocal<>();
     private final BlockingQueue<QueryEntity> incomingQueue;
-    private final BlockingQueue<QueryEntity> failedQueue;
-    private final BlockingQueue<Q> successQueue;
+    private final Queue<QueryEntity> failedQueries;
+    private final Set<Q> successfulQueries;
+    private final Set<Q> scheduledQueries;
     private final QueryEntity sentinel = new QueryEntity();
     private final SqlClientFactory clientFactory;
     private final SqlQuery<Q, R> sqlQuery;
@@ -84,8 +88,9 @@ public class SqlCollector<Q, R> {
         this.supervisorExecutor = Executors.newSingleThreadExecutor();
 
         incomingQueue = new ArrayBlockingQueue<>(queueSize);
-        failedQueue = new ArrayBlockingQueue<>(queueSize);
-        successQueue = new ArrayBlockingQueue<>(queueSize);
+        failedQueries = new ConcurrentLinkedQueue<>();
+        successfulQueries = ConcurrentHashMap.newKeySet();
+        scheduledQueries = ConcurrentHashMap.newKeySet();
 
         workerThreadCount = DEFAULT_WORKER_THREAD_COUNT;
         supervisorCheckInterval = DEFAULT_SUPERVISOR_CHECK_INTERVAL;
@@ -128,7 +133,12 @@ public class SqlCollector<Q, R> {
 
             for (Q query : queries) {
                 QueryEntity preparedQuery = new QueryEntity(query); // NOPMD
-                if (incomingQueue.contains(preparedQuery) || successQueue.contains(query)) {
+                if (!scheduledQueries.add(query)) {
+                    LOGGER.info("Skipping already scheduled query {}", query);
+                    continue;
+                }
+                if (successfulQueries.contains(query)) {
+                    scheduledQueries.remove(query);
                     LOGGER.info("Skipping already scheduled query {}", query);
                     continue;
                 }
@@ -136,6 +146,7 @@ public class SqlCollector<Q, R> {
                 try {
                     incomingQueue.put(preparedQuery);
                 } catch (InterruptedException e) {
+                    scheduledQueries.remove(query);
                     LOGGER.warn("Interrupted!", e);
                     break;
                 }
@@ -199,10 +210,10 @@ public class SqlCollector<Q, R> {
             }
         }
 
-        if (!failedQueue.isEmpty()) {
+        if (!failedQueries.isEmpty()) {
             SqlCollectorException exception = new SqlCollectorException("Failed to execute!");
 
-            for (QueryEntity queryEntity : failedQueue) {
+            for (QueryEntity queryEntity : failedQueries) {
                 Throwable th = queryEntity.getThrowable();
                 if (th != null) {
                     exception.addSuppressed(th);
@@ -506,16 +517,17 @@ public class SqlCollector<Q, R> {
                             throw new IllegalStateException("Query cancelled: " + query);
                         }
                         if (query != null) {
-                            successQueue.add(query);
+                            successfulQueries.add(query);
                         }
                     } catch (Throwable e) {
                         LOGGER.warn("Exception while performing query {}!", queryEntity, e);
                         queryEntity.setThrowable(e);
-                        failedQueue.put(queryEntity);
+                        failedQueries.add(queryEntity);
 
                         // write error state-file
                         state = ProcessingState.createFailedState("Error processing query " + query, e);
                     } finally {
+                        scheduledQueries.remove(query);
                         context.clear();
                         currentQuery = null;
 
