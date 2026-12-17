@@ -16,9 +16,13 @@
 
 package org.adealsystems.platform.orchestrator;
 
-import java.util.Map;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.List;
 
-public interface ReentrantLockAware {
-    Map<String, ReentrantLock> getLocks();
+public interface LockAware {
+    /**
+     * Returns a list of active (i.e. locked) lock names, if any.
+     *
+     * @return a list of active (i.e. locked) lock names, if any.
+     */
+    List<String> getActiveLockNames();
 }

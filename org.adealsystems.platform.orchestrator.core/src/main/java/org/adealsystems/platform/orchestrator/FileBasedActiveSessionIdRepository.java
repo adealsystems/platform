@@ -26,7 +26,7 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
@@ -34,7 +34,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-public class FileBasedActiveSessionIdRepository implements ActiveSessionIdRepository, ReentrantLockAware {
+public class FileBasedActiveSessionIdRepository implements ActiveSessionIdRepository, LockAware {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FileBasedActiveSessionIdRepository.class);
 
@@ -63,8 +63,11 @@ public class FileBasedActiveSessionIdRepository implements ActiveSessionIdReposi
     }
 
     @Override
-    public Map<String, ReentrantLock> getLocks() {
-        return Map.of("active", lock);
+    public List<String> getActiveLockNames() {
+        if (!lock.isLocked()) {
+            return List.of();
+        }
+        return List.of("active");
     }
 
     @Override
