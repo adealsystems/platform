@@ -35,7 +35,13 @@ public class SessionTimerRegistry {
         return !initialized || sessionsWithTimers.contains(sessionId);
     }
 
+    public Snapshot snapshot() {
+        return new Snapshot(initialized, Set.copyOf(sessionsWithTimers));
+    }
+
     public void finishInitialization() {
         initialized = true;
     }
+
+    public record Snapshot(boolean initialized, Set<SessionId> sessionIds) {}
 }
