@@ -14,13 +14,14 @@ groovy = '6.0.1'
 hadoop = '3.4.2' # EMR 8.0/8.1
 # jackson3 = '3.3.0'
 jackson3 = '3.1.10' # latest 3.1.x
-# jackson3 = '3.1.8' # in spring-boot 4.2.0
+# jackson3 = '3.1.9' # in spring-boot 4.2.1
 # jacksonAnnotations = '2.23'
-jacksonAnnotations = '2.21' # in jackson 3.1.8 bom
+# via https://repo1.maven.org/maven2/tools/jackson/jackson-bom/3.1.10/jackson-bom-3.1.10.pom
+jacksonAnnotations = '2.21' # in jackson 3.1.10 bom
 janino = '3.1.12'
 jspecify = '1.0.1'
 junit = '6.1.3'
-logback = '1.6.8'
+logback = '1.6.10'
 objenesis = '3.6'
 parquet = '1.18.2'
 slf4j = '2.0.20'
@@ -29,9 +30,9 @@ snappy = '1.1.10.12'
 spark = '4.1.1' # EMR 8.1
 spock = '2.5-groovy-6.0'
 spotbugs = '4.10.5'
-# via https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.1.1/spring-boot-dependencies-4.1.1.pom
-spring = '7.1.0' # version used in spring-boot
-springboot = '4.2.0'
+# via https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.2.1/spring-boot-dependencies-4.2.1.pom
+spring = '7.1.1' # version used in spring-boot
+springboot = '4.2.1'
 sulky = '8.3.0'
 xz = '1.13'
 zstd = '1.6.0-2'
