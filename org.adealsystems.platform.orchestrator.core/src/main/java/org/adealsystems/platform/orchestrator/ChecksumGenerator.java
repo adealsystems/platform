@@ -23,11 +23,11 @@ import java.io.Serializable;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
+import java.util.HexFormat;
 
 public final class ChecksumGenerator {
-    private static final char[] HEX_ARRAY = "0123456789ABCDEF".toCharArray();
-
     private static final String HASH_ALG = "MD5";
+    private static final HexFormat HEX_FORMAT = HexFormat.of().withUpperCase();
 
     private ChecksumGenerator() {
     }
@@ -79,13 +79,7 @@ public final class ChecksumGenerator {
         }
     }
 
-    private static String bytesToHex(byte[] bytes) {
-        char[] hexChars = new char[bytes.length * 2];
-        for (int j = 0; j < bytes.length; j++) {
-            int v = bytes[j] & 0xFF;
-            hexChars[j * 2] = HEX_ARRAY[v >>> 4];
-            hexChars[j * 2 + 1] = HEX_ARRAY[v & 0x0F];
-        }
-        return new String(hexChars);
+    static String bytesToHex(byte[] bytes) {
+        return HEX_FORMAT.formatHex(bytes);
     }
 }
