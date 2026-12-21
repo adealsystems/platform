@@ -58,7 +58,7 @@ public class SessionAddStepOperation implements SessionUpdateOperation {
 
     @Override
     public void apply(Session session) {
-        session.getProcessingState().addStep(step);
+        session.applyProcessingStep(step);
     }
 
     public EventProcessingStep getStep() {

@@ -988,6 +988,12 @@ public class InternalEventHandlerRunnable implements Runnable {
         }
 
         if (fresh) {
+            boolean disableStepsJournalFlag = false;
+            if (instanceConfiguration != null) {
+                disableStepsJournalFlag = Boolean.parseBoolean(instanceConfiguration.get(Session.DISABLE_STEPS_JOURNAL));
+            }
+            session.setStateFlag(Session.DISABLE_STEPS_JOURNAL, disableStepsJournalFlag);
+            
             LOGGER.debug("Comparing {} and {}", dynamicId, instanceId);
             if (!dynamicId.equals(instanceId)) {
                 Optional<String> oDynamicContent = getDynamicContentAttribute(triggerEvent);

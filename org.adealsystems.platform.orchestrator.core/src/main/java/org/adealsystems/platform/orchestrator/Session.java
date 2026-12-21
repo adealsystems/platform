@@ -31,6 +31,7 @@ import org.adealsystems.platform.orchestrator.session.SessionUpdateStateOperatio
 import org.adealsystems.platform.orchestrator.session.SessionUpdateStateValueOperation;
 import org.adealsystems.platform.orchestrator.session.SessionUpdateTimestampOperation;
 import org.adealsystems.platform.orchestrator.status.EventProcessingStep;
+import org.adealsystems.platform.orchestrator.status.ProcessingStep;
 import org.adealsystems.platform.orchestrator.status.SessionProcessingState;
 import org.adealsystems.platform.orchestrator.status.State;
 import org.slf4j.Logger;
@@ -82,6 +83,10 @@ public final class Session implements Serializable {
     public static final String COMMAND_IN_PROGRESS_PREFIX = "command:";
     public static final String LOCKED_EVENTS = "locked-events";
     public static final String UPDATE_HISTORY = "update-history";
+    public static final String DISABLE_STEPS_JOURNAL = "disable-steps-journal";
+    private static final String WAITING_INDICATOR = "waiting-indicator";
+    private static final String ONE_WAITING_STEP = "one-waiting-step";
+    private static final String NOT_WAITING = "not-waiting";
 
     public static final String EXPECTED_TIMER_PREFIX = "expected-timer--";
     public static final String TRIGGERED_TIMER = "triggered-timer";
@@ -311,12 +316,67 @@ public final class Session implements Serializable {
             throw new IllegalStateException("Session is not started yet!");
         }
 
-        processingState.addStep(step);
+        applyProcessingStep(step);
         sessionUpdates.addUpdate(
             new SessionAddStepOperation(step)
         );
 
         setLastUpdatedTimestamp();
+    }
+
+    public void applyProcessingStep(EventProcessingStep step) {
+        Objects.requireNonNull(step, "step must not be null!");
+        if (processingState == null) {
+            throw new IllegalStateException("Session is not started yet!");
+        }
+
+        String indicator = state == null ? null : state.get(WAITING_INDICATOR);
+        if (indicator == null) {
+            indicator = deriveWaitingIndicator();
+        }
+        if (indicator == null) {
+            if (isWaitingStep(step)) {
+                indicator = ONE_WAITING_STEP;
+            }
+            else {
+                indicator = NOT_WAITING;
+            }
+        }
+        else {
+            indicator = NOT_WAITING;
+        }
+        if (state == null) {
+            state = new HashMap<>();
+        }
+        state.put(WAITING_INDICATOR, indicator);
+
+        if (!getStateFlag(DISABLE_STEPS_JOURNAL)) {
+            processingState.addStep(step);
+        }
+    }
+
+    private String deriveWaitingIndicator() {
+        List<ProcessingStep> steps = processingState.getSteps();
+        if (steps == null || steps.isEmpty()) {
+            return null;
+        }
+
+        return steps.size() == 1 && isWaitingStep(steps.get(0)) ? ONE_WAITING_STEP : NOT_WAITING;
+    }
+
+    private static boolean isWaitingStep(ProcessingStep step) {
+        InternalEvent event = step.getEvent();
+        return event != null
+            && (event.getType() == InternalEventType.MESSAGE || event.getType() == InternalEventType.SESSION);
+    }
+
+    @JsonIgnore
+    public boolean isInWaitingState() {
+        String overview = state == null ? null : state.get(WAITING_INDICATOR);
+        if (overview == null) {
+            overview = deriveWaitingIndicator();
+        }
+        return overview == null || ONE_WAITING_STEP.equals(overview);
     }
 
     public void updateMessage(String message) {
