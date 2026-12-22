@@ -1,5 +1,5 @@
 [versions]
-apacheHttpClient5 = '5.6.6'
+apacheHttpClient5 = '5.7'
 apacheHttpCore5 = '5.5.1'
 avro = '1.12.2'
 # awsSdk = '2.41.32' # EMR 8.0
@@ -10,7 +10,7 @@ commonsCsv = '1.14.1'
 commonsIo = '2.22.0'
 commonsLang3 = '3.22.0'
 commonsText = '1.15.0'
-groovy = '6.0.1'
+groovy = '6.0.2'
 hadoop = '3.4.2' # EMR 8.0/8.1
 # jackson3 = '3.3.0'
 jackson3 = '3.1.10' # latest 3.1.x
@@ -35,7 +35,7 @@ spring = '7.1.1' # version used in spring-boot
 springboot = '4.2.1'
 sulky = '8.3.0'
 xz = '1.13'
-zstd = '1.6.0-2'
+zstd = '1.6.0-3'
 
 [libraries]
 apache-http-client5 = { module = 'org.apache.httpcomponents.client5:httpclient5', version.ref = 'apacheHttpClient5' }

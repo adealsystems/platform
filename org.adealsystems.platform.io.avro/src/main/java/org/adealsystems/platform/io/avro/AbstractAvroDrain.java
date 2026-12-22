@@ -34,7 +34,7 @@ public abstract class AbstractAvroDrain<E> implements Drain<E> {
     private final Schema schema;
     private DataFileWriter<GenericRecord> dataFileWriter;
 
-    @SuppressWarnings("PMD.CloseResource")
+    @SuppressWarnings({ "PMD.CloseResource", "resource" })
     protected AbstractAvroDrain(Schema schema, CodecFactory codecFactory, OutputStream outputStream)
         throws IOException {
         this.schema = Objects.requireNonNull(schema, "schema must not be null!");

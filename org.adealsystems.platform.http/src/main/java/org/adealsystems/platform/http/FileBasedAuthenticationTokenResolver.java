@@ -273,7 +273,8 @@ public class FileBasedAuthenticationTokenResolver implements AuthenticationToken
 
                     String responsePayload = EntityUtils.toString(
                         entity,
-                        StandardCharsets.UTF_8
+                        StandardCharsets.UTF_8,
+                        Integer.MAX_VALUE
                     );
 
                     Map<String, String> responseMap =
