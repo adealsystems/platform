@@ -213,8 +213,8 @@ project(':org.adealsystems.platform.spark.app.example') {
     gitProperties {
         gitPropertiesName = 'adeal-platform-git.properties'
         keys = ['git.dirty', 'git.commit.id', 'git.commit.id.abbrev', 'git.commit.time']
-        customProperty 'build.name', { project.name }
-        customProperty 'build.version', { project.version }
+        customProperty 'build.name', project.name
+        customProperty 'build.version', project.version.toString()
     }
 
     configurations {

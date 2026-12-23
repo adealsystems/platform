@@ -143,7 +143,8 @@ subprojects {
         //ignoreFailures = true
     }
 
-    forbiddenApis {
+    // Set signatures on the tasks because the plugin's convention mapping is lost when the cache is loaded.
+    tasks.withType(de.thetaphi.forbiddenapis.gradle.CheckForbiddenApis).configureEach {
         bundledSignatures = [
                 'jdk-unsafe',
                 'jdk-deprecated',
@@ -152,7 +153,7 @@ subprojects {
                 //'jdk-system-out',
                 'jdk-reflection',
                 //'commons-io-unsafe-2.5',
-        ]
+        ] as Set
         ignoreFailures = false
         //failOnUnresolvableSignatures = false
     }
@@ -180,6 +181,9 @@ subprojects {
 
     // this gives all subprojects a default set of test dependencies
     dependencies {
+        pmdAux files(javaToolchains.launcherFor(java.toolchain).map { launcher ->
+            launcher.metadata.installationPath.file('lib/jrt-fs.jar')
+        })
         implementation rootProject.libs.slf4j.api
         implementation rootProject.libs.jspecify
 
@@ -205,7 +209,7 @@ configure(subprojects
     apply plugin: 'maven-publish'
     apply plugin: 'signing'
 
-    ext.isReleaseVersion = !version.endsWith("-SNAPSHOT")
+    final boolean releaseVersion = !version.endsWith("-SNAPSHOT")
     project.description = project.name
 
     publishing {
@@ -215,7 +219,7 @@ configure(subprojects
 //                def snapshotRepo = "https://oss.sonatype.org/content/repositories/snapshots/"
                 def releaseRepo = "http://nexus.adeal-systems.com:8081/repository/maven-releases"
                 def snapshotRepo = "http://nexus.adeal-systems.com:8081/repository/maven-mixed"
-                url = isReleaseVersion ? releaseRepo : snapshotRepo
+                url = releaseVersion ? releaseRepo : snapshotRepo
                 allowInsecureProtocol = true
                 credentials {
 //                    username = findProperty('sonatypeUsername')
@@ -269,7 +273,7 @@ configure(subprojects
     }
 
     tasks.withType(Sign) {
-        onlyIf { isReleaseVersion }
+        onlyIf { releaseVersion }
     }
 
 }
@@ -277,16 +281,16 @@ configure(subprojects
 
 // source: https://gist.github.com/aalmiray/e6f54aa4b3803be0bcac
 task jacocoRootReport(type: org.gradle.testing.jacoco.tasks.JacocoReport) {
-    dependsOn = subprojects.jacocoTestReport
-    dependsOn = subprojects.test
+    def testTasks = subprojects.test
+    dependsOn testTasks
     additionalSourceDirs.setFrom(files(subprojects.sourceSets.main.allSource.srcDirs))
     sourceDirectories.setFrom(files(subprojects.sourceSets.main.allSource.srcDirs))
     classDirectories.setFrom(files(subprojects.sourceSets.main.output))
-    executionData.setFrom(fileTree(dir: "${rootProject.projectDir}", includes: ['**/build/jacoco/*.exec']))
+    executionData(testTasks as Task[])
     reports {
         html.required = true
         xml.required = true
-        xml.outputLocation = file("${buildDir}/reports/jacoco/report.xml")
+        xml.outputLocation = layout.buildDirectory.file('reports/jacoco/report.xml')
         csv.required = false
     }
 }
